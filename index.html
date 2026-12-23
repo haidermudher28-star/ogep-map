@@ -7634,13 +7634,13 @@ function overview(){
  const ax=(gp,i)=>{const v=gp.axes.length>=4?gp.axes[i+2]:(gp.axes[i]||0);return Math.abs(v)<.15?0:v};
  X.step=dt=>{const ses=renderer.xr.getSession();if(!ses)return;const xc=renderer.xr.getCamera();xc.getWorldPosition(head);xc.getWorldDirection(dir);dir.y=0;if(dir.lengthSq()<1e-6)dir.set(0,0,-1);dir.normalize();
    let f=0,st=0,turn=0,fast=false;
-   for(const src of ses.inputSources){const gp=src.gamepad;if(!gp)continue;
-     if(src.handedness==='left'||src.handedness==='none'){st+=ax(gp,0);f-=ax(gp,1);if(gp.buttons[0]&&gp.buttons[0].pressed)fast=true}
-     else if(src.handedness==='right'){turn=ax(gp,0);if(Math.abs(ax(gp,1))>.6&&!f)f-=ax(gp,1);if(gp.buttons[1]&&gp.buttons[1].pressed)fast=true}}
+   // everything on the RIGHT stick: up/down = walk forward/back where you look, left/right = turn (30° steps); right trigger = walk fast
+   let pad=null;for(const src of ses.inputSources){if(!src.gamepad)continue;if(src.handedness==='right'){pad=src.gamepad;break}if(!pad)pad=src.gamepad}
+   if(pad){const x=ax(pad,0),y=ax(pad,1);f=-y;if(Math.abs(x)>Math.abs(y)*.8)turn=x;if(pad.buttons[0]&&pad.buttons[0].pressed)fast=true}
    const sp=(fast?4.5:1.8)*dt,rx=-dir.z,rz=dir.x,dx=(dir.x*f+rx*st)*sp,dz=(dir.z*f+rz*st)*sp;
    if(dx&&free(head.x+dx,head.z))rig.position.x+=dx;if(dz&&free(head.x,head.z+dz))rig.position.z+=dz;
    // snap turn 30° around the head
-   X.snap=Math.max(0,X.snap-dt);if(Math.abs(turn)>.7&&X.snap===0){const a=-Math.sign(turn)*Math.PI/6,c=Math.cos(a),s2=Math.sin(a),ox=rig.position.x-head.x,oz=rig.position.z-head.z;
+   X.snap=Math.max(0,X.snap-dt);if(Math.abs(turn)>.6&&X.snap===0){const a=-Math.sign(turn)*Math.PI/6,c=Math.cos(a),s2=Math.sin(a),ox=rig.position.x-head.x,oz=rig.position.z-head.z;
      rig.position.x=head.x+ox*c+oz*s2;rig.position.z=head.z-ox*s2+oz*c;rig.rotation.y+=a;X.snap=.35}
    xc.getWorldPosition(head);me.x=head.x;me.z=head.z};
  btn.onclick=async()=>{if(X.on){X.ses&&X.ses.end();return}

@@ -7610,8 +7610,8 @@ function tick(){const dt=Math.min(clock.getDelta(),.05);if(window.__DOORS)for(co
     const fx=-Math.sin(me.yaw),fz=-Math.cos(me.yaw),rx=Math.cos(me.yaw),rz=-Math.sin(me.yaw);
     const nx=me.x+(fx*f+rx*s)*sp,nz=me.z+(fz*f+rz*s)*sp;if(free(nx,me.z))me.x=nx;if(free(me.x,nz))me.z=nz;
     if(!window.__XR||!window.__XR.on){camera.position.set(me.x,EYE,me.z);camera.rotation.set(me.pitch,me.yaw,0,'YXZ')}}
-  if(window.__XR&&window.__XR.on)window.__XR.step(dt);
   else{if(fly){const k=Math.min(1,(performance.now()-fly.s)/900),e=k<.5?2*k*k:1-(-2*k+2)**2/2;orbit.target.lerpVectors(fly.t0,fly.t1,e);camera.position.lerpVectors(fly.c0,fly.c1,e);if(k>=1)fly=null}orbit.update()}
+  if(window.__XR&&window.__XR.on)window.__XR.step(dt);
   conf.userData.exhibitionCeiling.visible=mode==='walk';if(window.__CULL&&(++__cf%10===0))window.__CULL(camera.position.x,camera.position.z,mode==='walk');
 
   camera.updateMatrixWorld();const ck=camera.matrixWorld.elements.join(',')+camera.fov+camera.aspect;

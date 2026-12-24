@@ -7592,10 +7592,12 @@ const FRONT_PICS={"facade": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgY
    {const mt=tx(512,256,(x,w,h)=>{const gg=x.createLinearGradient(0,0,w,h);gg.addColorStop(0,'#9aa0a4');gg.addColorStop(1,'#8a9095');x.fillStyle=gg;x.fillRect(0,0,w,h);for(let k=0;k<14;k++){x.strokeStyle=`rgba(225,228,232,${.06+Math.random()*.1})`;x.lineWidth=1+Math.random()*3;x.beginPath();let px=Math.random()*w,py=Math.random()*h;x.moveTo(px,py);for(let q=0;q<5;q++){px+=Math.random()*80-30;py+=Math.random()*40-20;x.lineTo(px,py)}x.stroke()}
       x.strokeStyle='rgba(60,62,64,.5)';x.lineWidth=2;x.strokeRect(0,0,w,h)});mt.wrapS=mt.wrapT=THREE.RepeatWrapping;
     const lin=(x0,x1,y0,y1,z,ry)=>{const t=mt.clone();t.needsUpdate=true;t.repeat.set((x1-x0)/2.4,(y1-y0)/1.2);const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,y1-y0),new THREE.MeshLambertMaterial({map:t}));m.position.set((x0+x1)/2,(y0+y1)/2,z);m.rotation.y=ry;G.add(m)};
-    lin(56.05,88.55,0,4.55,Z0+.02,0);lin(X0+.3,X1-.3,0,4.55,ZF-.31,Math.PI);
+    lin(56.05,88.55,0,4.55,Z0+.02,0);lin(X0+.3,DW[0][0]-.02,0,4.55,ZF-.31,Math.PI);lin(DW[0][1]+.62,DW[1][0]-.02,0,4.55,ZF-.31,Math.PI);lin(DW[1][1]+.62,X1-.3,0,4.55,ZF-.31,Math.PI);
+    for(const[a,b]of DW)lin(a-.02,b+.62,DH+.12,4.55,ZF-.31,Math.PI);
     // black-and-white striped jambs at the facade doors (inside)
     const st=tx(64,64,(x,w,h)=>{for(let k=0;k<8;k++){x.fillStyle=k%2?'#f2f2f2':'#222';x.fillRect(k*8,0,8,h)}});
-    for(const[a,b]of DW)for(const xx of[a-.32,b+.02]){const m=new THREE.Mesh(new THREE.PlaneGeometry(.3,DH),new THREE.MeshLambertMaterial({map:st}));m.position.set(xx+.15,DH/2,ZF-.32);m.rotation.y=Math.PI;G.add(m)}}
+    // (inside of the doors is built with the doors below, from the photo)
+    }
    // long white reception counter against the hall wall, Dur Alfayha logo above it, split AC units
    {const wm=new THREE.MeshLambertMaterial({color:'#f6f6f4'});box(66,0,Z0+.35,80,1.1,Z0+1.0,wm);box(65.95,1.1,Z0+.3,80.05,1.14,Z0+1.05,wm);solid.push([66,Z0+.3,80,Z0+1.05]);
     const li=new Image();li.src='data:image/png;base64,'+DUR_PNG;const lt=new THREE.Texture(li);li.onload=()=>lt.needsUpdate=true;lt.colorSpace=THREE.SRGBColorSpace;
@@ -7671,23 +7673,41 @@ const FRONT_PICS={"facade": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgY
    // awnings over the two glass doors
    for(const[a,b]of DW){box(a-.35,DH,ZF,b+.35,DH+.55,ZF+.55,brownM);face(awnT,b-a+.7,.75,(a+b)/2,DH+.25,ZF+.56);
      const ab=new THREE.Mesh(new THREE.PlaneGeometry(b-a+.7,.55),new THREE.MeshLambertMaterial({color:DK2,side:THREE.DoubleSide}));ab.rotation.x=Math.PI/2;ab.position.set((a+b)/2,DH,ZF+.27);G.add(ab)}
-   // ---- black glass double doors that open automatically for visitors
-   const frameM=new THREE.MeshLambertMaterial({color:'#15171a'}),glassM=new THREE.MeshLambertMaterial({color:'#20262c',transparent:true,opacity:.82});
-   const glassT=tx(128,256,(x,w,h)=>{const g=x.createLinearGradient(0,0,w,h);g.addColorStop(0,'#3a434c');g.addColorStop(.45,'#1a1f24');g.addColorStop(.55,'#4b5560');g.addColorStop(1,'#14181c');x.fillStyle=g;x.fillRect(0,0,w,h)});
-   glassM.map=glassT;
+   // ---- entrance / exit glazing, from the photo taken inside: dark aluminium storefront filling the opening —
+   //      a tall fixed glass panel on the west side, a pair of glass doors with a transom light over them (left leaf with an
+   //      overhead closer, right leaf folding), a vertical slatted pilaster beside it and a brown wooden trim along the wall.
+   //      The doors still swing open outwards for visitors.
+   const frameM=new THREE.MeshLambertMaterial({color:'#25282b'}),glassM=new THREE.MeshLambertMaterial({color:'#d9e4ea',transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
+   const trimM=new THREE.MeshLambertMaterial({color:'#6a4630'}),slatL=new THREE.MeshLambertMaterial({color:'#b7b5ae'}),slatD=new THREE.MeshLambertMaterial({color:'#2b2c2d'});
+   const ZI=ZF-.15; // storefront sits in the middle of the wall thickness
    window.__DOORS=window.__DOORS||[];
-   for(const[a,b]of DW){const cx=(a+b)/2;box(a-.06,0,ZF-.32,a+.04,DH,ZF+.02,frameM);box(b-.04,0,ZF-.32,b+.06,DH,ZF+.02,frameM);box(a-.06,DH-.08,ZF-.32,b+.06,DH,ZF+.02,frameM);
-     const sol=[a,ZF-.35,b,ZF+.05];solid.push(sol);const leaves=[];
-     for(const s of[-1,1]){const piv=new THREE.Group();piv.position.set(s<0?a+.04:b-.04,0,ZF-.16);G.add(piv);const lw=(b-a)/2-.06;
+   // brown trim along the inner face at the head of the glazing
+   box(X0+.3,DH,ZF-.36,X1-.3,DH+.12,ZF-.3,trimM);
+   for(const[a,b]of DW){const FX=b-.95,DT=2.36; // mullion between doors (west) and the fixed panel (east, on your left from inside), door-head height
+     // outer frame, head, mullion, transom bar, sill
+     box(a,0,ZI-.06,a+.06,DH,ZI+.06,frameM);box(b-.06,0,ZI-.06,b,DH,ZI+.06,frameM);box(a,DH-.07,ZI-.06,b,DH,ZI+.06,frameM);
+     box(FX-.035,0,ZI-.06,FX+.035,DH,ZI+.06,frameM);box(a,DT,ZI-.06,FX,DT+.07,ZI+.06,frameM);box(FX,0,ZI-.06,b,.06,ZI+.06,frameM);
+     // glass: fixed side light and transom
+     const gl=(x0,y0,x1,y1)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,y1-y0),glassM);m.position.set((x0+x1)/2,(y0+y1)/2,ZI);m.renderOrder=3;G.add(m)};
+     gl(FX+.035,.06,b-.06,DH-.07);gl(a+.06,DT+.07,FX-.035,DH-.07);
+     // slatted pilaster on the west side (full height to the trim) and a short slatted box high on the east side
+     const slats=(x0,x1,y0,y1)=>{box(x0,y0,ZF-.36,x1,y1,ZF-.31,slatD);const n=Math.round((x1-x0)/.065);for(let k=0;k<n;k++){const xx=x0+(k+.5)*(x1-x0)/n;box(xx-.018,y0,ZF-.43,xx+.018,y1,ZF-.36,slatL)}};
+     slats(b+.02,b+.6,0,DH);slats(a-.34,a-.02,DH-.55,DH);
+     solid.push([FX,ZF-.45,b+.62,ZF+.05]); // side light + pilaster are fixed
+     // two door leaves, hinged at the mullion and at the east jamb, swinging out
+     const sol=[a,ZF-.35,FX,ZF+.05];solid.push(sol);const leaves=[],lw=(FX-.035-a-.06)/2;
+     for(const s of[-1,1]){const piv=new THREE.Group();piv.position.set(s<0?a+.06:FX-.035,0,ZI);G.add(piv);
        const leaf=new THREE.Group();leaf.position.x=-s*lw/2;piv.add(leaf);
-       const fr=(x0,y0,x1,y1)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,y1-y0,.07),frameM);m.position.set((x0+x1)/2,(y0+y1)/2,0);leaf.add(m)};
-       fr(-lw/2,0,lw/2,.12);fr(-lw/2,DH-.2,lw/2,DH-.08);fr(-lw/2,0,-lw/2+.08,DH-.08);fr(lw/2-.08,0,lw/2,DH-.08);
-       const g=new THREE.Mesh(new THREE.BoxGeometry(lw-.16,DH-.32,.025),glassM);g.position.set(0,(DH-.08)/2+.02,0);leaf.add(g);
-       const h=new THREE.Mesh(new THREE.BoxGeometry(.04,.9,.05),new THREE.MeshLambertMaterial({color:'#b9bec4'}));h.position.set(s*(lw/2-.18),1.1,.08);leaf.add(h);
+       const fr=(x0,y0,x1,y1)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,y1-y0,.06),frameM);m.position.set((x0+x1)/2,(y0+y1)/2,0);leaf.add(m)};
+       fr(-lw/2,0,lw/2,.13);fr(-lw/2,DT-.1,lw/2,DT-.01);fr(-lw/2,0,-lw/2+.075,DT-.01);fr(lw/2-.075,0,lw/2,DT-.01);
+       const g=new THREE.Mesh(new THREE.PlaneGeometry(lw-.15,DT-.24),glassM);g.position.set(0,.13+(DT-.24)/2,0);g.renderOrder=3;leaf.add(g);
+       // slim pull handle near the meeting edge
+       const h=new THREE.Mesh(new THREE.BoxGeometry(.025,.55,.04),new THREE.MeshLambertMaterial({color:'#8d9297'}));h.position.set(s*(lw/2-.13),1.05,-.06);leaf.add(h);
+       if(s>0){const cl=new THREE.Mesh(new THREE.BoxGeometry(.32,.06,.06),frameM);cl.position.set(-.05,DT-.16,-.07);leaf.add(cl)} // overhead door closer (inside face)
        leaves.push([piv,s])}
-     let open=0;window.__DOORS.push((dt)=>{const near=mode==='walk'&&Math.abs(me.x-cx)<2.6&&Math.abs(me.z-ZF)<3.2;open+=((near?1:0)-open)*Math.min(1,dt*4);
+     const cx=(a+FX)/2;let open=0;window.__DOORS.push((dt)=>{const near=mode==='walk'&&Math.abs(me.x-cx)<2.6&&Math.abs(me.z-ZF)<3.2;open+=((near?1:0)-open)*Math.min(1,dt*4);
        for(const[p,s]of leaves)p.rotation.y=s*open*1.45;
-       if(open>.55){sol[0]=sol[2]=-999}else{sol[0]=a;sol[2]=b}})}
+       if(open>.55){sol[0]=sol[2]=-999}else{sol[0]=a;sol[2]=FX}})}
    // collision: facade wall pieces, corridor ends
    solid.push([X0-.05,ZF-.35,DW[0][0],ZF+.6],[DW[0][1],ZF-.35,DW[1][0],ZF+.75],[DW[1][1],ZF-.35,X1+.05,ZF+.6],[X0-.25,Z0,X0+.3,ZF],[X1-.3,Z0,X1+.25,108.0],[X1-.3,110.6,X1+.25,ZF]);
    // rooftop signs on a steel frame: English over the west half, Arabic over the east half

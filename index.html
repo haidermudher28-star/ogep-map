@@ -99,6 +99,7 @@ body:not([data-mode=walk]) #fast,body:not([data-mode=walk]) #joy{display:none}
   <span id="dspd">1×</span>
   <button data-d="fast" aria-label="أسرع">＋</button>
   <button data-d="right" aria-label="لليمين">يمين ⟳</button>
+  <button data-d="cam" aria-label="تبديل المنظور">🎥 خلفي</button>
 </div>
 <style>
 #dpad{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:30;display:none;gap:6px;align-items:center;padding:6px;border-radius:18px;background:rgba(20,28,40,.82);backdrop-filter:blur(6px);direction:rtl}
@@ -7210,7 +7211,7 @@ let mode='orbit',walked=false,destination=null;
 const me={x:92,z:104.5,yaw:0,pitch:-.05};
 const keys={};let joy={x:0,y:0},fast=false;
 function free(x,z){if(x<.3||x>172.7||z<-6||z>139.5)return false;for(const[a,b,c,d]of solid)if(x>a-R&&x<c+R&&z>b-R&&z<d+R)return false;return true}
-function setMode(m){if(mode===m)return;mode=m;fly=null;destination=null;down=null;joy={x:0,y:0};$('knob').style.transform='';document.body.dataset.mode=m;$('mOrbit').setAttribute('aria-pressed',m==='orbit');$('mWalk').setAttribute('aria-pressed',m==='walk');$('mDrone').setAttribute('aria-pressed',m==='drone');
+function setMode(m){if(mode===m)return;mode=m;if(m!=='drone'&&typeof DRONE!=='undefined')DRONE.visible=false;fly=null;destination=null;down=null;joy={x:0,y:0};$('knob').style.transform='';document.body.dataset.mode=m;$('mOrbit').setAttribute('aria-pressed',m==='orbit');$('mWalk').setAttribute('aria-pressed',m==='walk');$('mDrone').setAttribute('aria-pressed',m==='drone');
   if(m==='walk'){orbit.enabled=false;const t=orbit.target;if(walked&&t.x>1&&t.x<172&&t.z>7&&t.z<106&&free(t.x,t.z)&&!booths.some(o=>inPoly(t.x,t.z,o.poly))){me.x=t.x;me.z=t.z}walked=true;scene.fog=new THREE.Fog(SKY,35,110);camera.fov=70;
   }
   else if(m==='drone'){orbit.enabled=false;scene.fog=new THREE.Fog(SKY,40,130);camera.fov=72;droneStart()}
@@ -7218,24 +7219,90 @@ function setMode(m){if(mode===m)return;mode=m;fly=null;destination=null;down=nul
   camera.updateProjectionMatrix()}
 
 
-// ---------- drone view: flies at booth-top height, slowly looks left and right, steer + speed buttons ----------
-const DR={x:92,z:104,h:3.6,head:0,spd:1,steer:0,t:0,turn:0};const DSP=[.5,1,2,3.5];
+// ---------- drone view: flies along the corridors at booth-top height; climbs over or threads through booths when steered into them ----------
+const DR={x:92,z:104,h:3.6,head:0,want:0,spd:1,steer:0,t:0,man:0,cam:1,blk:0,scan:0};const DSP=[.5,1,2,3.5];
+const DBASE=3.6,DMAX=4.3,DCLR=.25;
 const HALLS=DATA.a.filter(a=>a[0]==='corr').map(a=>{const q=[];for(let i=0;i<a[1].length;i+=2)q.push([a[1][i],a[1][i+1]]);return q});
 const inHall=(x,z)=>HALLS.some(p=>inPoly(x,z,p));
-function droneStart(){if(inHall(me.x,me.z)){DR.x=me.x;DR.z=me.z;DR.head=me.yaw}else{DR.x=92;DR.z=104;DR.head=0}DR.t=0;DR.turn=0;$('dspd').textContent=DSP[DR.spd]+'×'}
+// height map (top of anything standing, 0.25 m cells) + corridor mask, built once from the real scene geometry
+const GC=.25,GW=Math.ceil(180/GC),GD=Math.ceil(115/GC);let TOP=null,COR=null;
+function droneGrid(){if(TOP)return;const t0=performance.now();TOP=new Float32Array(GW*GD);COR=new Uint8Array(GW*GD);
+  scene.updateMatrixWorld(true);const v=new THREE.Vector3(),P=[0,0,0,0,0,0,0,0,0];
+  scene.traverse(o=>{if(!o.isMesh||o.userData.isDrone||!o.geometry||!o.geometry.attributes.position)return;
+    const pos=o.geometry.attributes.position,idx=o.geometry.index,m=o.matrixWorld,n=idx?idx.count:pos.count;if(n>3e6)return;
+    const W=new Float32Array(pos.count*3);for(let k=0;k<pos.count;k++){v.fromBufferAttribute(pos,k).applyMatrix4(m);W[k*3]=v.x;W[k*3+1]=v.y;W[k*3+2]=v.z}
+    for(let t=0;t+2<n;t+=3){const a=idx?idx.getX(t):t,b=idx?idx.getX(t+1):t+1,c=idx?idx.getX(t+2):t+2;
+      const y0=Math.min(W[a*3+1],W[b*3+1],W[c*3+1]),y1=Math.max(W[a*3+1],W[b*3+1],W[c*3+1]);if(y1<.3||y0>4.1)continue;
+      const top=Math.min(y1,4.5);
+      let gx0=Math.floor(Math.min(W[a*3],W[b*3],W[c*3])/GC),gx1=Math.floor(Math.max(W[a*3],W[b*3],W[c*3])/GC),gz0=Math.floor(Math.min(W[a*3+2],W[b*3+2],W[c*3+2])/GC),gz1=Math.floor(Math.max(W[a*3+2],W[b*3+2],W[c*3+2])/GC);
+      if(gx1<0||gz1<0||gx0>=GW||gz0>=GD)continue;gx0=Math.max(0,gx0);gz0=Math.max(0,gz0);gx1=Math.min(GW-1,gx1);gz1=Math.min(GD-1,gz1);
+      if((gx1-gx0+1)*(gz1-gz0+1)>4000)continue; // huge sloped sheets (outdoor roofs, sky) are not obstacles inside
+      for(let gz=gz0;gz<=gz1;gz++)for(let gx=gx0;gx<=gx1;gx++){const q=gz*GW+gx;if(TOP[q]<top)TOP[q]=top}}});
+  for(let gz=0;gz<GD;gz++)for(let gx=0;gx<GW;gx++){const x=(gx+.5)*GC,z=(gz+.5)*GC;if(inHall(x,z))COR[gz*GW+gx]=1}
+  for(const b of booths)for(let gz=Math.floor(b.minz/GC);gz<=Math.floor(b.maxz/GC);gz++)for(let gx=Math.floor(b.minx/GC);gx<=Math.floor(b.maxx/GC);gx++){if(gx<0||gz<0||gx>=GW||gz>=GD)continue;const q=gz*GW+gx;if(COR[q]===1&&inPoly((gx+.5)*GC,(gz+.5)*GC,b.poly))COR[q]=2}
+  window.__droneGridMs=Math.round(performance.now()-t0)}
+const dcell=(x,z)=>{const gx=Math.floor(x/GC),gz=Math.floor(z/GC);return(gx<0||gz<0||gx>=GW||gz>=GD)?-1:gz*GW+gx};
+const topAt=(x,z)=>{const q=dcell(x,z);return q<0?9:(COR[q]?TOP[q]:9)}; // outside the halls counts as a wall
+// highest top within the drone's own footprint (r = 0.35 m)
+const topNear=(x,z)=>Math.max(topAt(x,z),topAt(x+.3,z),topAt(x-.3,z),topAt(x,z+.3),topAt(x,z-.3));
+// free distance along a direction; corridorOnly keeps the automatic flight off the booths
+function clearDist(a,maxd,corridorOnly,h){const fx=-Math.sin(a),fz=-Math.cos(a);let d=.5;for(;d<=maxd;d+=.5){const x=DR.x+fx*d,z=DR.z+fz*d,q=dcell(x,z);if(q<0||!COR[q])break;if(corridorOnly&&COR[q]===2&&COR[dcell(DR.x,DR.z)]!==2)break;if(topNear(x,z)>h-DCLR)break}return d-.5}
+// ---- the drone model (seen in the follow-camera view) ----
+const DRONE=new THREE.Group();{const dk=new THREE.MeshLambertMaterial({color:0x22262e}),gr=new THREE.MeshLambertMaterial({color:0x8a919c}),wh=new THREE.MeshLambertMaterial({color:0xf2f4f7}),
+  red=new THREE.MeshBasicMaterial({color:0xff3030}),grn=new THREE.MeshBasicMaterial({color:0x30ff70}),pr=new THREE.MeshBasicMaterial({color:0x111111,transparent:true,opacity:.35,side:2});
+  const add=(geo,mat,x,y,z,ry)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);if(ry)m.rotation.y=ry;m.userData.isDrone=true;DRONE.add(m);return m};
+  add(new THREE.BoxGeometry(.26,.09,.34),wh,0,0,0);add(new THREE.BoxGeometry(.2,.05,.2),dk,0,.065,.02);
+  const cam=add(new THREE.BoxGeometry(.09,.08,.08),dk,0,-.08,-.14);add(new THREE.CylinderGeometry(.025,.025,.02,12),new THREE.MeshBasicMaterial({color:0x3050ff}),0,-.08,-.185).rotation.x=Math.PI/2;
+  DR.props=[];for(const[sx,sz]of[[1,1],[-1,1],[1,-1],[-1,-1]]){const arm=add(new THREE.BoxGeometry(.03,.025,.33),gr,sx*.13,.01,sz*.13,sx*sz*Math.PI/4);
+    add(new THREE.CylinderGeometry(.03,.03,.06,10),dk,sx*.245,.035,sz*.245);const p=add(new THREE.CylinderGeometry(.13,.13,.004,20),pr,sx*.245,.07,sz*.245);DR.props.push(p);
+    add(new THREE.BoxGeometry(.025,.025,.025),sz<0?(sx<0?red:grn):wh,sx*.245,.0,sz*.245)}
+  DRONE.scale.setScalar(1.6);DRONE.visible=false;scene.add(DRONE)}
+function droneStart(){droneGrid();if(inHall(me.x,me.z)&&topNear(me.x,me.z)<DBASE){DR.x=me.x;DR.z=me.z;DR.head=me.yaw}else{DR.x=92;DR.z=104;DR.head=0}
+  DR.want=DR.head;DR.h=DBASE;DR.t=0;DR.man=0;$('dspd').textContent=DSP[DR.spd]+'×';droneCamUI()}
+function droneCamUI(){const b=document.querySelector('#dpad button[data-d=cam]');if(b)b.textContent=DR.cam?'🎥 خلفي':'👁 أول'}
+const dwrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 function droneStep(dt){DR.t+=dt;let st=DR.steer;if(keys.ArrowLeft||keys.KeyA)st+=1;if(keys.ArrowRight||keys.KeyD)st-=1;st+=-joy.x;
-  DR.head+=st*.9*dt;
-  const v=1.6*DSP[DR.spd],fx=-Math.sin(DR.head),fz=-Math.cos(DR.head);
-  // keep inside the halls: when the way ahead leaves the hall, turn smoothly until it is clear
-  if(!inHall(DR.x+fx*3,DR.z+fz*3)){DR.turn=DR.turn||(Math.random()<.5?1:-1);DR.head+=DR.turn*1.4*dt}else{DR.turn=0;const nx=DR.x+fx*v*dt,nz=DR.z+fz*v*dt;if(inHall(nx,nz)){DR.x=nx;DR.z=nz}}
-  const look=DR.head+Math.sin(DR.t*.38)*.6;
-  camera.position.set(DR.x,DR.h+Math.sin(DR.t*.9)*.04,DR.z);camera.rotation.set(-.2,look,Math.sin(DR.t*.38)*-.03,'YXZ');
+  const v=1.6*DSP[DR.spd];
+  if(Math.abs(st)>.05){DR.head+=st*.9*dt;DR.want=DR.head;DR.man=3}           // steered by you: hold your heading for 3 s after release
+  else if(DR.man>0)DR.man-=dt;
+  DR.scan-=dt;
+  if(DR.scan<=0){DR.scan=.15;
+    if(DR.man<=0){ // automatic: follow the corridors, prefer going straight, keep off the booths
+      let best=DR.head,bs=-1e9;for(let k=-9;k<=9;k++){const a=DR.head+k*.17,d=clearDist(a,9,true,DBASE),sc=d-Math.abs(k)*.38;if(sc>bs){bs=sc;best=a}}
+      if(bs<.6){let bd=0;for(let k=0;k<36;k++){const a=DR.head+k*Math.PI/18,d=clearDist(a,6,false,DBASE);if(d>bd){bd=d;best=a}}} // dead end: turn round
+      DR.want=best}
+    else{ // steered into a booth: climb over it if there is room under the ceiling, otherwise look for an opening through it
+      const need=(()=>{let m=0;for(let d=.4;d<=2.4;d+=.4)m=Math.max(m,topNear(DR.x-Math.sin(DR.head)*d,DR.z-Math.cos(DR.head)*d));return m+DCLR})();
+      DR.blk=need>DMAX+1e-3?1:0;
+      if(DR.blk){let best=null,bd=0;for(const k of[1,-1,2,-2,3,-3,4,-4,5,-5,6,-6]){const a=DR.head+k*.13,d=clearDist(a,4,false,DMAX);if(d>=2.2&&d>bd+.5){bd=d;best=a;if(d>=3.5)break}}DR.want=best===null?DR.head:best}
+      else DR.want=DR.head}}
+  // turn smoothly toward the wanted heading
+  const dh=dwrap(DR.want-DR.head);DR.head+=Math.sign(dh)*Math.min(Math.abs(dh),(DR.man>0?1.1:.75)*dt);
+  // height: base height, rising only as much as the booth below/ahead needs (never into the ceiling)
+  const fx=-Math.sin(DR.head),fz=-Math.cos(DR.head);let need=topNear(DR.x,DR.z)+DCLR;for(let d=.5;d<=2;d+=.5)need=Math.max(need,topNear(DR.x+fx*d,DR.z+fz*d)+DCLR);
+  const th=Math.min(DMAX,Math.max(DBASE,need));DR.h+=Math.max(-.6*dt,Math.min(1.4*dt,th-DR.h));
+  // move only where there is room at the current height
+  const nx=DR.x+fx*v*dt,nz=DR.z+fz*v*dt,ok=p=>topNear(p[0],p[1])<=DR.h-DCLR+.08;
+  const ox=DR.x,oz=DR.z;if(ok([nx,nz])){DR.x=nx;DR.z=nz}else if(ok([nx,DR.z])){DR.x=nx}else if(ok([DR.x,nz])){DR.z=nz}else if(DR.man<=0)DR.scan=0;
+  // stuck against something with no way over or through: hand back to the autopilot
+  DR.stuck=Math.hypot(DR.x-ox,DR.z-oz)<v*dt*.3?(DR.stuck||0)+dt:0;if(DR.stuck>1.5&&Math.abs(st)<.05){DR.man=0;DR.stuck=0}
+  const bob=Math.sin(DR.t*.9)*.03;
+  for(const p of DR.props)p.rotation.y+=dt*40;
+  if(DR.cam){ // follow camera: behind and a little above, the drone in front of it
+    DRONE.visible=true;DRONE.position.set(DR.x,DR.h+bob,DR.z);DRONE.rotation.set(0,DR.head,Math.max(-.25,Math.min(.25,dh*.6)),'YXZ');
+    const look=DR.head+Math.sin(DR.t*.38)*.35;let back=2.8;
+    for(let d=.5;d<=2.8;d+=.25){if(topAt(DR.x+Math.sin(look)*d,DR.z+Math.cos(look)*d)>DR.h+.5){back=Math.max(.9,d-.4);break}}
+    const cy=Math.min(4.2,DR.h+.6);
+    camera.position.set(DR.x+Math.sin(look)*back,cy,DR.z+Math.cos(look)*back);camera.rotation.set(-Math.atan2(cy-DR.h+.35,back+3),look,0,'YXZ')}
+  else{DRONE.visible=false;const look=DR.head+Math.sin(DR.t*.38)*.6;
+    camera.position.set(DR.x,DR.h+bob,DR.z);camera.rotation.set(-.2,look,Math.sin(DR.t*.38)*-.03,'YXZ')}
   me.x=DR.x;me.z=DR.z;me.yaw=DR.head}
 $('mDrone').onclick=()=>setMode('drone');
 for(const b of document.querySelectorAll('#dpad button')){const d=b.dataset.d;
   if(d==='left'||d==='right'){const on=e=>{e.preventDefault();DR.steer=d==='left'?1:-1},off=()=>{DR.steer=0};b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off)}
+  else if(d==='cam')b.addEventListener('click',()=>{DR.cam=1-DR.cam;droneCamUI()});
   else b.addEventListener('click',()=>{DR.spd=Math.max(0,Math.min(DSP.length-1,DR.spd+(d==='fast'?1:-1)));$('dspd').textContent=DSP[DR.spd]+'×'})}
-addEventListener('keydown',e=>{if(mode!=='drone'||e.target.tagName==='INPUT')return;if(e.code==='ArrowUp'||e.code==='KeyW'){DR.spd=Math.min(DSP.length-1,DR.spd+1);$('dspd').textContent=DSP[DR.spd]+'×'}if(e.code==='ArrowDown'||e.code==='KeyS'){DR.spd=Math.max(0,DR.spd-1);$('dspd').textContent=DSP[DR.spd]+'×'}});
+addEventListener('keydown',e=>{if(mode!=='drone'||e.target.tagName==='INPUT')return;if(e.code==='KeyC'||e.code==='KeyV'){DR.cam=1-DR.cam;droneCamUI()}if(e.code==='ArrowUp'||e.code==='KeyW'){DR.spd=Math.min(DSP.length-1,DR.spd+1);$('dspd').textContent=DSP[DR.spd]+'×'}if(e.code==='ArrowDown'||e.code==='KeyS'){DR.spd=Math.max(0,DR.spd-1);$('dspd').textContent=DSP[DR.spd]+'×'}});
 $('mOrbit').onclick=()=>setMode('orbit');
 $('mWalk').onclick=()=>destination?goWalk(destination):setMode('walk');
 

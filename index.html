@@ -93,23 +93,22 @@ body:not([data-mode=walk]) #fast,body:not([data-mode=walk]) #joy{display:none}
 </div>
 
 
-<div id="dpad" class="p" aria-label="تحكم الدرون">
-  <button data-d="left" aria-label="لليسار">⟲ يسار</button>
-  <button data-d="slow" aria-label="أبطأ">－</button>
-  <span id="dspd">1×</span>
-  <button data-d="fast" aria-label="أسرع">＋</button>
-  <button data-d="right" aria-label="لليمين">يمين ⟳</button>
-  <button data-d="cam" aria-label="تبديل المنظور">🎥 خلفي</button>
-</div>
+<div id="dstk" aria-label="قيادة الدرون: يمين ويسار للالتفاف، فوق للتسريع وجوّا للتهدئة"><div class="dk"></div></div>
+<div id="dalt" aria-label="ارتفاع الدرون: اسحب لفوق للصعود ولجوّا للنزول"><b>▲</b><div class="dk"></div><b>▼</b></div>
+<button id="dcam" aria-label="تبديل منظور الدرون">🎥</button>
+<div id="dhud"></div>
 <style>
-#dpad{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:30;display:none;gap:6px;align-items:center;padding:6px;border-radius:18px;background:rgba(20,28,40,.82);backdrop-filter:blur(6px);direction:rtl}
-body[data-mode=drone] #dpad{display:flex}
+#dstk,#dalt,#dcam,#dhud{display:none}
+body[data-mode=drone] #dstk,body[data-mode=drone] #dalt,body[data-mode=drone] #dcam,body[data-mode=drone] #dhud{display:grid}
 body[data-mode=drone] #joy{display:none}
-#dpad button{border:0;border-radius:12px;padding:12px 14px;font:700 15px system-ui;color:#fff;background:#2c3a52;touch-action:none;user-select:none;-webkit-user-select:none}
-#dpad button[data-d=left],#dpad button[data-d=right]{background:#ff6a1a;min-width:84px}
-#dpad button:active{filter:brightness(1.25)}
-#dspd{color:#fff;font:800 15px system-ui;min-width:34px;text-align:center}
-@media(max-width:760px){#dpad{bottom:74px}#dpad button{padding:12px 11px}#dpad button[data-d=left],#dpad button[data-d=right]{min-width:70px}}
+#dstk{position:fixed;left:22px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);width:132px;height:132px;border-radius:50%;background:rgba(16,28,40,.45);border:2px solid rgba(255,255,255,.35);place-items:center;touch-action:none;z-index:30}
+#dalt{position:fixed;right:22px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);width:58px;height:156px;border-radius:29px;background:rgba(16,28,40,.45);border:2px solid rgba(255,255,255,.35);grid-template-rows:22px 1fr 22px;justify-items:center;align-items:center;touch-action:none;z-index:30;color:rgba(255,255,255,.7);font-size:12px}
+#dalt b{pointer-events:none}
+.dk{width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.9);box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none;transition:transform .12s}
+#dalt .dk{width:44px;height:44px;background:#ff6a1a}
+.drag .dk{transition:none}
+#dcam{position:fixed;right:28px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 236px);width:46px;height:46px;border-radius:50%;border:0;background:rgba(20,28,40,.82);font-size:20px;place-items:center;z-index:30;cursor:pointer}
+#dhud{position:fixed;right:90px;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 140px);z-index:30;color:#fff;font:700 13px system-ui;background:rgba(20,28,40,.6);padding:4px 8px;border-radius:9px;direction:rtl;pointer-events:none}
 </style>
 <div id="joy" aria-label="عصا الحركة"><div id="knob"></div></div>
 
@@ -7259,51 +7258,71 @@ const DRONE=new THREE.Group();{const q=loadGLB(QUAD_GLB);q.scale.setScalar(3);DR
   for(const[o,k]of parts){const g=piv[k];if(!g)continue;o.parent.remove(o);o.position.x-=g.position.x;o.position.z-=g.position.z;g.add(o)}
   DRONE.visible=false;scene.add(DRONE)}
 function droneStart(){droneGrid();if(inHall(me.x,me.z)&&topNear(me.x,me.z)<DBASE){DR.x=me.x;DR.z=me.z;DR.head=me.yaw}else{DR.x=92;DR.z=104;DR.head=0}
-  DR.want=DR.head;DR.h=DBASE;DR.t=0;DR.man=0;$('dspd').textContent=DSP[DR.spd]+'×';droneCamUI()}
-function droneCamUI(){const b=document.querySelector('#dpad button[data-d=cam]');if(b)b.textContent=DR.cam?'🎥 خلفي':'👁 أول'}
+  DR.want=DR.head;DR.h=DR.base=DBASE;DR.t=0;DR.man=0;DR.v=0;DR.yr=0;DR.cx=null;droneCamUI()}
+function droneCamUI(){$('dcam').textContent=DR.cam?'🎥':'👁';$('dcam').title=DR.cam?'منظور خلفي (C)':'منظور أول (C)'}
 const dwrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-function droneStep(dt){DR.t+=dt;let st=DR.steer;if(keys.ArrowLeft||keys.KeyA)st+=1;if(keys.ArrowRight||keys.KeyD)st-=1;st+=-joy.x;
-  const v=1.6*DSP[DR.spd];
-  if(Math.abs(st)>.05){DR.head+=st*.9*dt;DR.want=DR.head;DR.man=3}           // steered by you: hold your heading for 3 s after release
-  else if(DR.man>0)DR.man-=dt;
+DR.in={x:0,y:0,a:0};DR.base=DBASE;DR.v=0;DR.yr=0;DR.cruise=1.8;
+function droneStep(dt){DR.t+=dt;
+  // inputs: stick / keys / VR-less joystick
+  let sx=DR.in.x,sy=DR.in.y,sa=DR.in.a;
+  if(keys.ArrowLeft||keys.KeyA)sx-=1;if(keys.ArrowRight||keys.KeyD)sx+=1;if(keys.ArrowUp||keys.KeyW)sy+=1;if(keys.ArrowDown||keys.KeyS)sy-=1;
+  if(keys.KeyE||keys.Space||keys.PageUp)sa+=1;if(keys.KeyQ||keys.ShiftLeft||keys.ShiftRight||keys.PageDown)sa-=1;
+  sx=Math.max(-1,Math.min(1,sx));sy=Math.max(-1,Math.min(1,sy));sa=Math.max(-1,Math.min(1,sa));
+  // altitude: you set the cruising height (1.2 m … just under the ceiling)
+  DR.base=Math.max(1.2,Math.min(DMAX,DR.base+sa*1.3*dt));
+  const steering=Math.abs(sx)>.12;
+  if(steering){DR.man=2.5;DR.want=DR.head}else if(DR.man>0)DR.man-=dt;
   DR.scan-=dt;
-  if(DR.scan<=0){DR.scan=.15;
-    if(DR.man<=0){ // automatic: follow the corridors, prefer going straight, keep off the booths
-      let best=DR.head,bs=-1e9;for(let k=-9;k<=9;k++){const a=DR.head+k*.17,d=clearDist(a,9,true,DBASE),sc=d-Math.abs(k)*.38;if(sc>bs){bs=sc;best=a}}
-      if(bs<.6){let bd=0;for(let k=0;k<36;k++){const a=DR.head+k*Math.PI/18,d=clearDist(a,6,false,DBASE);if(d>bd){bd=d;best=a}}} // dead end: turn round
+  if(DR.scan<=0&&!steering){DR.scan=.12;
+    if(DR.man<=0){ // autopilot: follow the corridors, prefer straight on, keep off the booths
+      let best=DR.head,bs=-1e9;for(let k=-9;k<=9;k++){const a=DR.head+k*.17,d=clearDist(a,10,true,DR.base),sc=Math.min(d,8)-Math.abs(k)*.3-(Math.abs(dwrap(a-DR.want))*.6);if(sc>bs){bs=sc;best=a}}
+      if(bs<.6){let bd=0;for(let k=0;k<36;k++){const a=DR.head+k*Math.PI/18,d=clearDist(a,6,false,DR.base);if(d>bd){bd=d;best=a}}}
       DR.want=best}
-    else{ // steered into a booth: climb over it if there is room under the ceiling, otherwise look for an opening through it
-      const need=(()=>{let m=0;for(let d=.4;d<=2.4;d+=.4)m=Math.max(m,topNear(DR.x-Math.sin(DR.head)*d,DR.z-Math.cos(DR.head)*d));return m+DCLR})();
-      DR.blk=need>DMAX+1e-3?1:0;
+    else{ // flying where you pointed: climb over a booth if there is room, otherwise thread through an opening
+      let m=0;for(let d=.4;d<=2.4;d+=.4)m=Math.max(m,topNear(DR.x-Math.sin(DR.head)*d,DR.z-Math.cos(DR.head)*d));
+      DR.blk=m+DCLR>DMAX+1e-3?1:0;
       if(DR.blk){let best=null,bd=0;for(const k of[1,-1,2,-2,3,-3,4,-4,5,-5,6,-6]){const a=DR.head+k*.13,d=clearDist(a,4,false,DMAX);if(d>=2.2&&d>bd+.5){bd=d;best=a;if(d>=3.5)break}}DR.want=best===null?DR.head:best}
       else DR.want=DR.head}}
-  // turn smoothly toward the wanted heading
-  const dh=dwrap(DR.want-DR.head);DR.head+=Math.sign(dh)*Math.min(Math.abs(dh),(DR.man>0?1.1:.75)*dt);
-  // height: base height, rising only as much as the booth below/ahead needs (never into the ceiling)
-  const fx=-Math.sin(DR.head),fz=-Math.cos(DR.head);let need=topNear(DR.x,DR.z)+DCLR;for(let d=.5;d<=2;d+=.5)need=Math.max(need,topNear(DR.x+fx*d,DR.z+fz*d)+DCLR);
-  const th=Math.min(DMAX,Math.max(DBASE,need));DR.h+=Math.max(-.6*dt,Math.min(1.4*dt,th-DR.h));
-  // move only where there is room at the current height
-  const nx=DR.x+fx*v*dt,nz=DR.z+fz*v*dt,ok=p=>topNear(p[0],p[1])<=DR.h-DCLR+.08;
-  const ox=DR.x,oz=DR.z;if(ok([nx,nz])){DR.x=nx;DR.z=nz}else if(ok([nx,DR.z])){DR.x=nx}else if(ok([DR.x,nz])){DR.z=nz}else if(DR.man<=0)DR.scan=0;
-  // stuck against something with no way over or through: hand back to the autopilot
-  DR.stuck=Math.hypot(DR.x-ox,DR.z-oz)<v*dt*.3?(DR.stuck||0)+dt:0;if(DR.stuck>1.5&&Math.abs(st)<.05){DR.man=0;DR.stuck=0}
-  const bob=Math.sin(DR.t*.9)*.03;
-  for(let k=0;k<DR.props.length;k++)DR.props[k].rotation.y+=dt*(k%2?-38:38);
-  if(DR.cam){ // follow camera: behind and a little above, the drone in front of it
-    DRONE.visible=true;DRONE.position.set(DR.x,DR.h+bob,DR.z);DRONE.rotation.set(0,DR.head,Math.max(-.25,Math.min(.25,dh*.6)),'YXZ');
-    const look=DR.head+Math.sin(DR.t*.38)*.35;let back=2.8;
-    for(let d=.5;d<=2.8;d+=.25){if(topAt(DR.x+Math.sin(look)*d,DR.z+Math.cos(look)*d)>DR.h+.5){back=Math.max(.9,d-.4);break}}
-    const cy=Math.min(4.2,DR.h+.6);
-    camera.position.set(DR.x+Math.sin(look)*back,cy,DR.z+Math.cos(look)*back);camera.rotation.set(-Math.atan2(cy-DR.h+.35,back+3),look,0,'YXZ')}
-  else{DRONE.visible=false;const look=DR.head+Math.sin(DR.t*.38)*.6;
-    camera.position.set(DR.x,DR.h+bob,DR.z);camera.rotation.set(-.2,look,Math.sin(DR.t*.38)*-.03,'YXZ')}
+  // yaw with inertia (smooth, no snapping)
+  const rate=steering?-sx*1.25:Math.max(-.7,Math.min(.7,dwrap(DR.want-DR.head)*1.6));
+  DR.yr+=(rate-DR.yr)*Math.min(1,dt*(steering?5:3));DR.head+=DR.yr*dt;
+  // speed with inertia: stick forward = faster (up to 6 m/s), back = slow down to a hover
+  const tv=sy>.1?DR.cruise+sy*(6-DR.cruise):sy<-.1?DR.cruise*(1+sy):DR.cruise;
+  const pv=DR.v;DR.v+=(tv-DR.v)*Math.min(1,dt*1.6);
+  // height: your cruising height, lifted only as much as a booth ahead/below needs
+  const fx=-Math.sin(DR.head),fz=-Math.cos(DR.head);let need=topNear(DR.x,DR.z)+DCLR;for(let d=.5;d<=2+DR.v*.5;d+=.5)need=Math.max(need,topNear(DR.x+fx*d,DR.z+fz*d)+DCLR);
+  const th=Math.min(DMAX,Math.max(DR.base,need));DR.h+=Math.max(-1*dt,Math.min(1.6*dt,(th-DR.h)*Math.min(1,dt*3)*8));
+  // move only where there is room at the current height (slide along walls)
+  const nx=DR.x+fx*DR.v*dt,nz=DR.z+fz*DR.v*dt,ok=p=>topNear(p[0],p[1])<=DR.h-DCLR+.08;
+  const ox=DR.x,oz=DR.z;if(ok([nx,nz])){DR.x=nx;DR.z=nz}else if(ok([nx,DR.z])){DR.x=nx}else if(ok([DR.x,nz])){DR.z=nz}else{DR.v*=.5;if(DR.man<=0)DR.scan=0}
+  DR.stuck=DR.v>.3&&Math.hypot(DR.x-ox,DR.z-oz)<DR.v*dt*.3?(DR.stuck||0)+dt:0;if(DR.stuck>1.2&&!steering){DR.man=0;DR.stuck=0}
+  for(let k=0;k<DR.props.length;k++)DR.props[k].rotation.y+=dt*(k%2?-1:1)*(30+DR.v*4);
+  // the drone leans into turns and tips its nose down when it speeds up
+  DR.roll=(DR.roll||0)+((Math.max(-.6,Math.min(.6,-DR.yr*.55*(.6+DR.v/3))))-(DR.roll||0))*Math.min(1,dt*4);const roll=DR.roll,pitch=Math.max(-.25,Math.min(.2,-(DR.v-pv)/Math.max(dt,1e-3)*.06-DR.v*.025));
+  const hov=Math.sin(DR.t*1.3)*.015;
+  if(DR.cam){DRONE.visible=true;DRONE.position.set(DR.x,DR.h+hov,DR.z);DRONE.rotation.set(pitch,DR.head,roll,'YXZ');
+    // follow camera: sits behind and above, eases after the drone (no swinging around)
+    let back=2.1+DR.v*.1;for(let d=.5;d<=back;d+=.25){if(topAt(DR.x+Math.sin(DR.head)*d,DR.z+Math.cos(DR.head)*d)>DR.h+.45){back=Math.max(.9,d-.4);break}}
+    const tx=DR.x+Math.sin(DR.head)*back,tz=DR.z+Math.cos(DR.head)*back,ty=Math.min(4.35,DR.h+.45);
+    if(DR.cx===null){DR.cx=tx;DR.cy=ty;DR.cz=tz}const f=Math.min(1,dt*4);DR.cx+=(tx-DR.cx)*f;DR.cy+=(ty-DR.cy)*f;DR.cz+=(tz-DR.cz)*f;
+    const lx=DR.x-Math.sin(DR.head)*2.5,ly=DR.h+.05,lz=DR.z-Math.cos(DR.head)*2.5,dx=lx-DR.cx,dz=lz-DR.cz;
+    camera.position.set(DR.cx,DR.cy,DR.cz);camera.rotation.set(Math.atan2(ly-DR.cy,Math.hypot(dx,dz)),Math.atan2(-dx,-dz),roll*.35,'YXZ')}
+  else{DRONE.visible=false;DR.cx=null;camera.position.set(DR.x,DR.h+hov,DR.z);camera.rotation.set(-.1+pitch*.5,DR.head,roll*.6,'YXZ')}
+  if((DR.t*10|0)!==DR.hudT){DR.hudT=DR.t*10|0;$('dhud').textContent='↕ '+DR.h.toFixed(1)+' م · '+(DR.v*3.6).toFixed(0)+' كم/س'}
   me.x=DR.x;me.z=DR.z;me.yaw=DR.head}
 $('mDrone').onclick=()=>setMode('drone');
-for(const b of document.querySelectorAll('#dpad button')){const d=b.dataset.d;
-  if(d==='left'||d==='right'){const on=e=>{e.preventDefault();DR.steer=d==='left'?1:-1},off=()=>{DR.steer=0};b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off)}
-  else if(d==='cam')b.addEventListener('click',()=>{DR.cam=1-DR.cam;droneCamUI()});
-  else b.addEventListener('click',()=>{DR.spd=Math.max(0,Math.min(DSP.length-1,DR.spd+(d==='fast'?1:-1)));$('dspd').textContent=DSP[DR.spd]+'×'})}
-addEventListener('keydown',e=>{if(mode!=='drone'||e.target.tagName==='INPUT')return;if(e.code==='KeyC'||e.code==='KeyV'){DR.cam=1-DR.cam;droneCamUI()}if(e.code==='ArrowUp'||e.code==='KeyW'){DR.spd=Math.min(DSP.length-1,DR.spd+1);$('dspd').textContent=DSP[DR.spd]+'×'}if(e.code==='ArrowDown'||e.code==='KeyS'){DR.spd=Math.max(0,DR.spd-1);$('dspd').textContent=DSP[DR.spd]+'×'}});
+// touch/mouse sticks: spring back to centre when released
+function dStick(el,two,cb){const k=el.querySelector('.dk');let id=null;
+  const mv=e=>{if(e.pointerId!==id)return;const r=el.getBoundingClientRect(),R=two?r.width/2-27:r.height/2-40;
+    let dx=two?(e.clientX-(r.left+r.width/2))/R:0,dy=(e.clientY-(r.top+r.height/2))/R;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}
+    k.style.transform=`translate(${dx*R}px,${dy*R}px)`;cb(dx,-dy)};
+  el.addEventListener('pointerdown',e=>{e.preventDefault();id=e.pointerId;el.setPointerCapture(id);el.classList.add('drag');mv(e)});
+  el.addEventListener('pointermove',mv);
+  const up=e=>{if(e.pointerId!==id)return;id=null;el.classList.remove('drag');k.style.transform='';cb(0,0)};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)}
+dStick($('dstk'),true,(x,y)=>{DR.in.x=Math.abs(x)<.12?0:x;DR.in.y=y});
+dStick($('dalt'),false,(x,y)=>{DR.in.a=Math.abs(y)<.12?0:y});
+$('dcam').onclick=()=>{DR.cam=1-DR.cam;droneCamUI()};
+addEventListener('keydown',e=>{if(mode!=='drone'||e.target.tagName==='INPUT')return;if(e.code==='KeyC'||e.code==='KeyV'){DR.cam=1-DR.cam;droneCamUI()}if(['Space','PageUp','PageDown','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault()});
 $('mOrbit').onclick=()=>setMode('orbit');
 $('mWalk').onclick=()=>destination?goWalk(destination):setMode('walk');
 

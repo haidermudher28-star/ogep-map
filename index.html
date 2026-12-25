@@ -64,7 +64,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 @media(max-width:520px){#brand{display:none}#mm{width:150px;height:94px}}
 </style>
 <div id="top">
-  <div id="brand" class="p"><b>معرض OGEP · البصرة</b><small>جولة افتراضية · 2026</small></div>
+  <div id="brand" class="p"><b>معرض OGEP · البصرة</b><small>جولة افتراضية · 2026 · <span id="bld">25-12 B</span></small></div>
   <div id="sw"><input id="q" type="search" placeholder="دوّر على بوث أو شركة… مثل C60" autocomplete="off" aria-label="بحث عن بوث"><div id="res" class="p" hidden></div></div>
 </div>
 <div id="mmw" class="p"><canvas id="mm" aria-label="خريطة مصغرة"></canvas></div>
@@ -7929,14 +7929,19 @@ function overview(){
    // snap turn 30° around the head
    X.snap=Math.max(0,X.snap-dt);if(Math.abs(turn)>.6&&X.snap===0){const a=-Math.sign(turn)*Math.PI/6,c=Math.cos(a),s2=Math.sin(a),ox=rig.position.x-head.x,oz=rig.position.z-head.z;
      rig.position.x=head.x+ox*c+oz*s2;rig.position.z=head.z-ox*s2+oz*c;rig.rotation.y+=a;X.snap=.35}
-   rig.updateMatrixWorld(true);camera.getWorldPosition(head);me.x=head.x;me.z=head.z};
+   rig.updateMatrixWorld(true);camera.getWorldPosition(head);me.x=head.x;me.z=head.z
+   X.hudT=(X.hudT||0)-dt;if(X.hudT<=0){X.hudT=.25;if(!X.hud){const c=document.createElement('canvas');c.width=1024;c.height=200;X.hc=c;X.ht=new THREE.CanvasTexture(c);
+       X.hud=new THREE.Mesh(new THREE.PlaneGeometry(.6,.117),new THREE.MeshBasicMaterial({map:X.ht,transparent:true,depthTest:false}));X.hud.renderOrder=999;X.hud.position.set(0,-.32,-.9);X.hud.rotation.x=-.3;camera.add(X.hud)}
+     const g=X.hc.getContext('2d');g.clearRect(0,0,1024,200);g.fillStyle='rgba(10,16,28,.78)';g.fillRect(0,0,1024,200);g.fillStyle='#fff';g.font='bold 34px system-ui';g.textAlign='left';
+     const srcs=[...ses.inputSources].map(x=>(x.handedness||'?')[0].toUpperCase()+(x.gamepad?':'+[...x.gamepad.axes].map(v=>v.toFixed(1)).join(' '):':no-pad'));
+     g.fillText('25-12 B  ·  '+head.x.toFixed(1)+' , '+head.z.toFixed(1),20,52);g.font='30px system-ui';g.fillText(srcs.join('   |   ')||'no controllers',20,110);g.fillStyle='#ffb070';g.fillText('يسار: مشي   ·   يمين: لف   ·   الزناد: سريع',20,170);X.ht.needsUpdate=true}};
  btn.onclick=async()=>{if(X.on){X.ses&&X.ses.end();return}
    try{const ses=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
      if(mode!=='walk'){if(!walked){me.x=92;me.z=104;me.yaw=0}setMode('walk')}
      rig.position.set(me.x,0,me.z);rig.rotation.set(0,me.yaw,0);rig.add(camera);camera.position.set(0,0,0);camera.rotation.set(0,0,0);
      try{renderer.xr.setFoveation(1)}catch(e){}
      await renderer.xr.setSession(ses);X.ses=ses;X.on=true;btn.textContent='خروج من VR';
-     ses.addEventListener('end',()=>{X.on=false;X.ses=null;scene.add(camera);rig.remove(camera);me.yaw=rig.rotation.y;btn.textContent='🥽 دخول VR';__dirty=30;resize()})}
+     ses.addEventListener('end',()=>{if(X.hud){camera.remove(X.hud);X.hud=null}X.on=false;X.ses=null;scene.add(camera);rig.remove(camera);me.yaw=rig.rotation.y;btn.textContent='🥽 دخول VR';__dirty=30;resize()})}
    catch(e){alert('ما گدرت أفتح وضع VR: '+(e.message||e))}}}
 overview();$('home').onclick=()=>{if(mode!=='orbit')setMode('orbit');destination=null;fly=null;overview()};
 $('load').hidden=true;renderer.setAnimationLoop(tick);

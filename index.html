@@ -7916,9 +7916,13 @@ function overview(){
  const ax=(gp,i)=>{const v=gp.axes.length>=4?gp.axes[i+2]:(gp.axes[i]||0);return Math.abs(v)<.15?0:v};
  X.step=dt=>{const ses=renderer.xr.getSession();if(!ses)return;const xc=renderer.xr.getCamera();xc.getWorldPosition(head);xc.getWorldDirection(dir);dir.y=0;if(dir.lengthSq()<1e-6)dir.set(0,0,-1);dir.normalize();
    let f=0,st=0,turn=0,fast=false;
-   // everything on the RIGHT stick: up/down = walk forward/back where you look, left/right = turn (30° steps); right trigger = walk fast
-   let pad=null;for(const src of ses.inputSources){if(!src.gamepad)continue;if(src.handedness==='right'){pad=src.gamepad;break}if(!pad)pad=src.gamepad}
-   if(pad){const x=ax(pad,0),y=ax(pad,1);f=-y;if(Math.abs(x)>Math.abs(y)*.8)turn=x;if(pad.buttons[0]&&pad.buttons[0].pressed)fast=true}
+   // LEFT stick: walk where you look (up/down) and side-step (left/right). RIGHT stick left/right: turn in 30° steps.
+   // either trigger held = walk fast. With only one controller, it walks and turns.
+   let L=null,R=null,one=null;for(const src of ses.inputSources){const g=src.gamepad;if(!g)continue;one=g;if(src.handedness==='left')L=g;else if(src.handedness==='right')R=g}
+   if(!L&&!R&&one)L=R=one;
+   if(L){const x=ax(L,0),y=ax(L,1);f=-y;st=x;if(L.buttons[0]&&L.buttons[0].pressed)fast=true}
+   if(R){const x=ax(R,0);turn=x;if(!L){const y=ax(R,1);f=-y}if(R.buttons[0]&&R.buttons[0].pressed)fast=true}
+   if(L===R&&L){st=0;const x=ax(L,0),y=ax(L,1);turn=Math.abs(x)>Math.abs(y)*.8?x:0}
    const sp=(fast?4.5:1.8)*dt,rx=-dir.z,rz=dir.x,dx=(dir.x*f+rx*st)*sp,dz=(dir.z*f+rz*st)*sp;
    if(dx&&free(head.x+dx,head.z))rig.position.x+=dx;if(dz&&free(head.x,head.z+dz))rig.position.z+=dz;
    // snap turn 30° around the head

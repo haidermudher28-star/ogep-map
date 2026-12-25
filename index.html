@@ -7894,7 +7894,7 @@ function tick(){const dt=Math.min(clock.getDelta(),.05);if(window.__DOORS)for(co
   else if(mode==='drone')droneStep(dt);
   else{if(fly){const k=Math.min(1,(performance.now()-fly.s)/900),e=k<.5?2*k*k:1-(-2*k+2)**2/2;orbit.target.lerpVectors(fly.t0,fly.t1,e);camera.position.lerpVectors(fly.c0,fly.c1,e);if(k>=1)fly=null}orbit.update()}
   if(window.__XR&&window.__XR.on)window.__XR.step(dt);
-  conf.userData.exhibitionCeiling.visible=mode==='walk'||mode==='drone';if(window.__CULL&&(++__cf%10===0))window.__CULL(camera.position.x,camera.position.z,mode==='walk'||mode==='drone');
+  conf.userData.exhibitionCeiling.visible=mode==='walk'||mode==='drone';if(window.__CULL&&(++__cf%10===0)){const xr=window.__XR&&window.__XR.on;window.__CULL(xr?me.x:camera.position.x,xr?me.z:camera.position.z,mode==='walk'||mode==='drone')}
 
   camera.updateMatrixWorld();const ck=camera.matrixWorld.elements.join(',')+camera.fov+camera.aspect;
   if(renderer.xr.isPresenting||mode==='walk'||mode==='drone'||fly||ck!==__lastCam||__dirty>0){renderer.render(scene,camera);if(!renderer.xr.isPresenting)drawMini();__lastCam=ck;if(__dirty>0)__dirty--}}
@@ -7914,7 +7914,8 @@ function overview(){
  document.body.appendChild(btn);
  if(navigator.xr&&navigator.xr.isSessionSupported)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok)btn.style.display='block'}).catch(()=>{});
  const ax=(gp,i)=>{const v=gp.axes.length>=4?gp.axes[i+2]:(gp.axes[i]||0);return Math.abs(v)<.15?0:v};
- X.step=dt=>{const ses=renderer.xr.getSession();if(!ses)return;const xc=renderer.xr.getCamera();xc.getWorldPosition(head);xc.getWorldDirection(dir);dir.y=0;if(dir.lengthSq()<1e-6)dir.set(0,0,-1);dir.normalize();
+ X.step=dt=>{const ses=renderer.xr.getSession();if(!ses)return;// the head pose lives on our own camera (child of the rig); the XR ArrayCamera only holds it relative to the rig, so reading it gave ~(0,0)
+   rig.updateMatrixWorld(true);camera.getWorldPosition(head);camera.getWorldDirection(dir);dir.y=0;if(dir.lengthSq()<1e-6)dir.set(0,0,-1);dir.normalize();
    let f=0,st=0,turn=0,fast=false;
    // LEFT stick: walk where you look (up/down) and side-step (left/right). RIGHT stick left/right: turn in 30° steps.
    // either trigger held = walk fast. With only one controller, it walks and turns.
@@ -7928,7 +7929,7 @@ function overview(){
    // snap turn 30° around the head
    X.snap=Math.max(0,X.snap-dt);if(Math.abs(turn)>.6&&X.snap===0){const a=-Math.sign(turn)*Math.PI/6,c=Math.cos(a),s2=Math.sin(a),ox=rig.position.x-head.x,oz=rig.position.z-head.z;
      rig.position.x=head.x+ox*c+oz*s2;rig.position.z=head.z-ox*s2+oz*c;rig.rotation.y+=a;X.snap=.35}
-   xc.getWorldPosition(head);me.x=head.x;me.z=head.z};
+   rig.updateMatrixWorld(true);camera.getWorldPosition(head);me.x=head.x;me.z=head.z};
  btn.onclick=async()=>{if(X.on){X.ses&&X.ses.end();return}
    try{const ses=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
      if(mode!=='walk'){if(!walked){me.x=92;me.z=104;me.yaw=0}setMode('walk')}
